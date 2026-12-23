@@ -1,16 +1,27 @@
 import { UNIT_FACTORS } from "./constants";
 import { IncompatibleUnitError, InvalidMeasurementError } from "./errors";
+import { removeFloatNoise, shiftDecimal } from "./number";
 import { getUnit } from "./units";
 import type {
   ConversionWarning,
   ConvertOptions,
   DetailedConversion,
-  UnitDefinition,
   DetailedConvertOptions,
+  RoundingMode,
+  UnitDefinition,
   UnitId
 } from "../types";
 
 const REGIONAL_UNITS = new Set<UnitId>(["seer", "mon", "katha", "bigha"]);
+const ABSOLUTE_ZERO_CELSIUS = -273.15;
+
+const ROUNDERS: Record<RoundingMode, (value: number) => number> = {
+  "half-up": (value) => Math.sign(value) * Math.round(Math.abs(value)),
+  floor: Math.floor,
+  ceil: Math.ceil,
+  trunc: Math.trunc,
+  expand: (value) => Math.sign(value) * Math.ceil(Math.abs(value))
+};
 
 export function convert(
   value: number,
@@ -18,7 +29,7 @@ export function convert(
   to: string,
   options: ConvertOptions = {}
 ): number {
-  assertFiniteNumber(value, "value");
+  assertFiniteNumber(value);
 
   const fromUnit = getUnit(from);
   const toUnit = getUnit(to);
@@ -35,7 +46,7 @@ export function convertMany(
   units: readonly string[],
   options: ConvertOptions = {}
 ): Record<string, number> {
-  assertFiniteNumber(value, "value");
+  assertFiniteNumber(value);
 
   const fromUnit = getUnit(from);
   const converted: Record<string, number> = {};
@@ -57,35 +68,18 @@ export function convertDetailed(
   to: string,
   options: DetailedConvertOptions = {}
 ): DetailedConversion {
-  assertFiniteNumber(value, "value");
+  assertFiniteNumber(value);
 
   const fromUnit = getUnit(from);
   const toUnit = getUnit(to);
-
   const rawValue = convertValue(value, fromUnit, toUnit, from, to);
   const converted = applyPrecision(rawValue, options);
+  const isTemperature = fromUnit.category === "temperature";
   const fromFactor = getOptionalFactor(fromUnit);
   const toFactor = getOptionalFactor(toUnit);
-  const regionalUnit = REGIONAL_UNITS.has(fromUnit.id) ? fromUnit.id : toUnit.id;
-  const baseValue =
-    fromUnit.category === "temperature"
-      ? toCelsius(value, fromUnit.id)
-      : value * (fromFactor ?? 1);
-  const warnings: ConversionWarning[] = [];
-
-  if (options.profile) {
-    warnings.push({
-      code: "profile-unused",
-      message: `Profile "${options.profile}" is ignored right now. Conversion uses default rules.`
-    });
-  }
-
-  if (REGIONAL_UNITS.has(regionalUnit)) {
-    warnings.push({
-      code: "regional-unit",
-      message: `${regionalUnit} can vary by region. Verify local definition before storing or comparing values.`
-    });
-  }
+  const baseValue = isTemperature
+    ? toCelsius(value, fromUnit.id)
+    : value * getFactor(fromUnit);
 
   const detailed: DetailedConversion = {
     value: converted,
@@ -95,8 +89,15 @@ export function convertDetailed(
     category: fromUnit.category,
     baseValue,
     status: converted === rawValue ? "exact" : "rounded",
-    warnings
+    warnings: getWarnings(fromUnit.id, toUnit.id, options.profile)
   };
+
+  if (isTemperature && baseValue < ABSOLUTE_ZERO_CELSIUS) {
+    detailed.warnings.push({
+      code: "below-absolute-zero",
+      message: "This temperature is below absolute zero. Check the input value."
+    });
+  }
 
   if (fromFactor !== undefined) detailed.fromFactor = fromFactor;
   if (toFactor !== undefined) detailed.toFactor = toFactor;
@@ -108,12 +109,43 @@ export function convertDetailed(
   return detailed;
 }
 
+function getWarnings(
+  from: UnitId,
+  to: UnitId,
+  profile: string | undefined
+): ConversionWarning[] {
+  const warnings: ConversionWarning[] = [];
+
+  if (profile) {
+    warnings.push({
+      code: "profile-unused",
+      message: `Profile "${profile}" is not supported yet. The conversion used the default values.`
+    });
+  }
+
+  for (const unit of new Set([from, to])) {
+    if (!REGIONAL_UNITS.has(unit)) continue;
+    warnings.push({
+      code: "regional-unit",
+      message: `${unit} can vary by region. Check the local definition before you store or compare values.`
+    });
+  }
+
+  return warnings;
+}
+
+function getOptionalFactor(unit: UnitDefinition): number | undefined {
+  return (
+    unit.toBaseFactor ?? UNIT_FACTORS[unit.id as keyof typeof UNIT_FACTORS]
+  );
+}
+
 function getFactor(unit: UnitDefinition): number {
-  const factor = unit.toBaseFactor ?? UNIT_FACTORS[unit.id as keyof typeof UNIT_FACTORS];
+  const factor = getOptionalFactor(unit);
 
   if (typeof factor !== "number") {
     throw new InvalidMeasurementError(
-      `Unit "${unit.id}" does not have linear conversion factor. Use compatible linear unit or unit-specific conversion flow.`
+      `Unit "${unit.id}" has no conversion factor.`
     );
   }
 
@@ -131,23 +163,19 @@ function convertValue(
     throw new IncompatibleUnitError(from, to);
   }
 
-  return fromUnit.category === "temperature"
-    ? convertTemperature(value, fromUnit.id, toUnit.id)
-    : (value * getFactor(fromUnit)) / getFactor(toUnit);
-}
+  if (fromUnit.id === toUnit.id) return value;
 
-function getOptionalFactor(unit: UnitDefinition): number | undefined {
-  return unit.toBaseFactor ?? UNIT_FACTORS[unit.id as keyof typeof UNIT_FACTORS];
-}
+  const converted =
+    fromUnit.category === "temperature"
+      ? fromCelsius(toCelsius(value, fromUnit.id), toUnit.id)
+      : (value * getFactor(fromUnit)) / getFactor(toUnit);
 
-function convertTemperature(value: number, from: string, to: string): number {
-  const celsius = toCelsius(value, from);
-  return fromCelsius(celsius, to);
+  return settle(converted);
 }
 
 function toCelsius(value: number, unit: string): number {
   if (unit === "c") return value;
-  if (unit === "f") return (value - 32) * (5 / 9);
+  if (unit === "f") return ((value - 32) * 5) / 9;
   if (unit === "k") return value - 273.15;
   throw new InvalidMeasurementError(
     `Temperature unit "${unit}" is not supported. Use c, f, or k.`
@@ -156,7 +184,7 @@ function toCelsius(value: number, unit: string): number {
 
 function fromCelsius(value: number, unit: string): number {
   if (unit === "c") return value;
-  if (unit === "f") return value * (9 / 5) + 32;
+  if (unit === "f") return (value * 9) / 5 + 32;
   if (unit === "k") return value + 273.15;
   throw new InvalidMeasurementError(
     `Temperature unit "${unit}" is not supported. Use c, f, or k.`
@@ -164,42 +192,48 @@ function fromCelsius(value: number, unit: string): number {
 }
 
 export function applyPrecision(value: number, options: ConvertOptions): number {
-  if (options.precision === undefined) {
-    return value;
-  }
+  const { precision, roundingMode } = options;
 
   if (
-    !Number.isInteger(options.precision) ||
-    options.precision < 0 ||
-    options.precision > 100
+    roundingMode !== undefined &&
+    !Object.keys(ROUNDERS).includes(roundingMode)
   ) {
     throw new InvalidMeasurementError(
-      `Precision must be whole number from 0 to 100. Received ${String(options.precision)}.`
+      `Rounding mode must be one of ${Object.keys(ROUNDERS).join(", ")}. Received ${String(roundingMode)}.`
     );
   }
 
-  const factor = 10 ** options.precision;
-  const scaled = value * factor;
-  const rounded = round(scaled, options.roundingMode ?? "half-up");
-  return rounded / factor;
+  if (precision === undefined) return value;
+
+  if (!Number.isInteger(precision) || precision < 0 || precision > 100) {
+    throw new InvalidMeasurementError(
+      `Precision must be a whole number from 0 to 100. Received ${String(precision)}.`
+    );
+  }
+
+  if (Number.isInteger(value)) return value;
+
+  const rounded = ROUNDERS[roundingMode ?? "half-up"](
+    shiftDecimal(removeFloatNoise(value), precision)
+  );
+
+  return shiftDecimal(rounded, -precision);
 }
 
-function round(
-  value: number,
-  mode: NonNullable<ConvertOptions["roundingMode"]>
-): number {
-  if (mode === "floor") return Math.floor(value);
-  if (mode === "ceil") return Math.ceil(value);
-  if (mode === "trunc") return Math.trunc(value);
-  if (mode === "expand")
-    return value < 0 ? Math.floor(value) : Math.ceil(value);
-  return Math.round(value);
-}
-
-function assertFiniteNumber(value: number, name: string): void {
+export function settle(value: number): number {
   if (!Number.isFinite(value)) {
     throw new InvalidMeasurementError(
-      `${name} must be finite number. Do not pass NaN, Infinity, or -Infinity.`
+      "The result is too large to represent. Use a smaller value or a larger unit."
+    );
+  }
+
+  return removeFloatNoise(value);
+}
+
+function assertFiniteNumber(value: number): void {
+  if (!Number.isFinite(value)) {
+    throw new InvalidMeasurementError(
+      "value must be a finite number. Do not pass NaN, Infinity, or -Infinity."
     );
   }
 }

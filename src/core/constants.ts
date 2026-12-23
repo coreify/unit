@@ -118,21 +118,21 @@ export const UNITS = [
     category: "area",
     label: "square meter",
     symbol: "m2",
-    aliases: ["sqm", "square-meter", "square-meters", "m2"]
+    aliases: ["sqm", "sq-m", "square-meter", "square-meters", "m2"]
   },
   {
     id: "sq_km",
     category: "area",
     label: "square kilometer",
     symbol: "km2",
-    aliases: ["sqkm", "square-kilometer", "square-kilometers", "km2"]
+    aliases: ["sqkm", "sq-km", "square-kilometer", "square-kilometers", "km2"]
   },
   {
     id: "sq_ft",
     category: "area",
     label: "square foot",
     symbol: "ft2",
-    aliases: ["sqft", "square-foot", "square-feet", "ft2"]
+    aliases: ["sqft", "sq-ft", "square-foot", "square-feet", "ft2"]
   },
   {
     id: "acre",
@@ -153,7 +153,7 @@ export const UNITS = [
     category: "area",
     label: "katha",
     symbol: "katha",
-    aliases: ["kattha"]
+    aliases: ["kattha", "kathas"]
   },
   {
     id: "bigha",
@@ -181,7 +181,7 @@ export const UNITS = [
     category: "volume",
     label: "cubic meter",
     symbol: "m3",
-    aliases: ["cubic-meter", "cubic-meters", "m3"]
+    aliases: ["cu-m", "cubic-meter", "cubic-meters", "m3"]
   },
   {
     id: "tsp",
@@ -230,14 +230,14 @@ export const UNITS = [
     category: "temperature",
     label: "celsius",
     symbol: "C",
-    aliases: ["celsius", "centigrade"]
+    aliases: ["celsius", "centigrade", "°c"]
   },
   {
     id: "f",
     category: "temperature",
     label: "fahrenheit",
     symbol: "F",
-    aliases: ["fahrenheit"]
+    aliases: ["fahrenheit", "°f"]
   },
   {
     id: "k",
@@ -375,8 +375,8 @@ export const UNIT_FACTORS = {
   sq_ft: 0.09290304,
   acre: 4046.8564224,
   hectare: 10000,
-  katha: 66.8902995202,
-  bigha: 1337.805990404,
+  katha: 66.8901888,
+  bigha: 1337.803776,
   ml: 0.001,
   l: 1,
   cu_m: 1000,

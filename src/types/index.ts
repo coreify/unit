@@ -125,6 +125,7 @@ export interface ParseMeasurementOptions {
   category?: MeasurementCategory;
   min?: number;
   max?: number;
+  rangeUnit?: string;
   allowedUnits?: readonly string[];
 }
 

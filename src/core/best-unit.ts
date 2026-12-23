@@ -1,14 +1,28 @@
-import { convert } from "./convert";
+import { applyPrecision, convert } from "./convert";
 import { InvalidMeasurementError } from "./errors";
 import { formatMeasurement } from "./format";
+import { shorten } from "./text";
 import { getUnit } from "./units";
-import type { BestUnitOptions, BestUnitResult, UnitId } from "../types";
+import type {
+  BestUnitOptions,
+  BestUnitResult,
+  MeasurementCategory,
+  UnitDefinition,
+  UnitId
+} from "../types";
 
-const DEFAULT_CANDIDATES: Record<string, readonly UnitId[]> = {
+interface Candidate {
+  unit: UnitId;
+  value: number;
+  size: number;
+}
+
+const DEFAULT_CANDIDATES: Record<MeasurementCategory, readonly UnitId[]> = {
   length: ["mm", "cm", "m", "km"],
   mass: ["mg", "g", "kg", "tonne"],
   area: ["sq_m", "hectare", "sq_km"],
   volume: ["ml", "l", "cu_m"],
+  temperature: [],
   data: ["b", "kb", "mb", "gb", "tb"],
   time: ["ms", "s", "min", "h", "day", "week"]
 };
@@ -19,47 +33,80 @@ export function bestUnit(
   options: BestUnitOptions = {}
 ): BestUnitResult {
   const source = getUnit(unit);
-  const min = options.min ?? 1;
-  const max = options.max ?? 1000;
-  const candidates = options.candidates?.length
-    ? options.candidates.map((candidate) => {
-        const definition = getUnit(candidate);
+  const candidates = getCandidates(source, options.candidates).map(
+    (candidate): Candidate => {
+      const converted = convert(value, source.id, candidate);
+      const rounded = applyPrecision(converted, options);
 
-        if (definition.category !== source.category) {
-          throw new InvalidMeasurementError(
-            `bestUnit candidates must stay in ${source.category}: ${candidate}`
-          );
-        }
-
-        return definition.id;
-      })
-    : (DEFAULT_CANDIDATES[source.category] ?? [source.id]);
-  let fallback = source.id;
-  let fallbackValue = value;
-
-  for (const candidate of candidates) {
-    const converted = convert(value, source.id, candidate, options);
-    const absolute = Math.abs(converted);
-
-    if (absolute >= min && absolute < max) {
       return {
-        value: converted,
         unit: candidate,
-        formatted: formatMeasurement(converted, candidate, options)
+        value: rounded,
+        size: Math.abs(rounded || converted)
       };
     }
-
-    if (absolute > 0 && absolute < Math.abs(fallbackValue)) {
-      fallback = candidate;
-      fallbackValue = converted;
-    }
-  }
+  );
+  const best = pickBest(candidates, options.min ?? 1, options.max ?? 1000);
+  const chosen =
+    value === 0
+      ? (candidates.find((candidate) => candidate.unit === source.id) ??
+        candidates[0])
+      : best;
+  const result = chosen ?? {
+    unit: source.id,
+    value: applyPrecision(convert(value, source.id, source.id), options)
+  };
 
   return {
-    value: fallbackValue,
-    unit: fallback,
-    formatted: formatMeasurement(fallbackValue, fallback, options)
+    value: result.value,
+    unit: result.unit,
+    formatted: formatMeasurement(result.value, result.unit, options)
   };
+}
+
+function pickBest(
+  candidates: readonly Candidate[],
+  min: number,
+  max: number
+): Candidate | undefined {
+  const smallest = (items: readonly Candidate[]) =>
+    items.reduce<Candidate | undefined>(
+      (best, item) => (best && best.size <= item.size ? best : item),
+      undefined
+    );
+  const largest = (items: readonly Candidate[]) =>
+    items.reduce<Candidate | undefined>(
+      (best, item) => (best && best.size >= item.size ? best : item),
+      undefined
+    );
+  const readable = candidates.filter(({ size }) => size >= min);
+
+  return (
+    smallest(readable.filter(({ size }) => size < max)) ??
+    smallest(readable) ??
+    largest(candidates)
+  );
+}
+
+function getCandidates(
+  source: UnitDefinition,
+  custom: readonly string[] | undefined
+): readonly UnitId[] {
+  if (!custom?.length) {
+    const defaults = DEFAULT_CANDIDATES[source.category];
+    return defaults.length > 0 ? defaults : [source.id];
+  }
+
+  return custom.map((candidate) => {
+    const definition = getUnit(candidate);
+
+    if (definition.category !== source.category) {
+      throw new InvalidMeasurementError(
+        `bestUnit candidates must stay in ${source.category}: ${shorten(candidate)}`
+      );
+    }
+
+    return definition.id;
+  });
 }
 
 export function formatBest(

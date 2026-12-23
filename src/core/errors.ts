@@ -1,3 +1,5 @@
+import { shorten } from "./text";
+
 export class UnitError extends Error {
   constructor(message: string) {
     super(message);
@@ -8,7 +10,7 @@ export class UnitError extends Error {
 export class UnknownUnitError extends UnitError {
   constructor(unit: string) {
     super(
-      `Unit "${unit}" is not recognized. Use known unit ids, symbols, or aliases like "kg", "meter", or "sq_ft".`
+      `Unit "${shorten(unit)}" is not recognized. Use a known unit id, symbol or name, like "kg", "meter", or "sq_ft".`
     );
     this.name = "UnknownUnitError";
   }
@@ -17,7 +19,7 @@ export class UnknownUnitError extends UnitError {
 export class IncompatibleUnitError extends UnitError {
   constructor(from: string, to: string) {
     super(
-      `Cannot convert "${from}" to "${to}" because they are different measurement categories. Convert between units from same category only.`
+      `Cannot convert "${shorten(from)}" to "${shorten(to)}" because they measure different things. Convert between units of the same category.`
     );
     this.name = "IncompatibleUnitError";
   }

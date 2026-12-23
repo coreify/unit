@@ -1,193 +1,109 @@
-# @coreify/unit
+<div align="center">
 
-[![npm version](https://img.shields.io/npm/v/%40coreify%2Funit.svg?style=flat-square)](https://www.npmjs.com/package/@coreify/unit)
-[![npm downloads](https://img.shields.io/npm/dm/%40coreify%2Funit.svg?style=flat-square)](https://www.npmjs.com/package/@coreify/unit)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg?style=flat-square)](https://www.typescriptlang.org/)
+<img src="https://raw.githubusercontent.com/coreify/unit/main/.github/images/icon.png" alt="" width="96" height="96">
 
-**Type-safe measurement conversion for JavaScript, TypeScript, Node.js, browsers, apps.**
+# Unit
 
-*"Convert with precision, format with confidence."*
+Read measurements the way people write them.<br>
+Turn text like `5 ft 7 in` or `২ মি ৩০ সেমি` into one checked number, in the unit you need. For JavaScript and TypeScript.
 
----
+[![npm](https://img.shields.io/npm/v/@coreify/unit?color=17694b&labelColor=071411)](https://www.npmjs.com/package/@coreify/unit)
+[![CI](https://img.shields.io/github/actions/workflow/status/coreify/unit/ci.yml?branch=main&label=tests&labelColor=071411)](https://github.com/coreify/unit/actions/workflows/ci.yml)
+[![License](https://img.shields.io/npm/l/@coreify/unit?color=17694b&labelColor=071411)](https://github.com/coreify/unit/blob/main/LICENSE)
 
-## Features
+[Website](https://unit.js.org) · [Get started](https://unit.js.org/docs/getting-started) · [Reference](https://unit.js.org/docs/reference) · [Changelog](https://github.com/coreify/unit/blob/main/CHANGELOG.md)
 
-- **Multi-Category Conversion** - Length, mass, area, volume, temperature, data, time
-- **TypeScript First** - Strong types for units, options, results
-- **Localized Parsing + Formatting** - Bangla digits, Bangla unit labels, native digit output
-- **Mixed Measurement Support** - Normalize inputs like `5 ft 7 in` or `1 kg 250 g`
-- **Zero Runtime Dependencies** - Small, portable, tree-shake friendly
-- **Actionable Errors** - User-facing validation + conversion errors
+</div>
 
----
+## Several units, one number
 
-## Installation
+Heights, weights and plots of land often come in two parts, in English or Bangla. Unit adds them up in the unit you choose. [Try it on the website](https://unit.js.org).
+
+<img src="https://raw.githubusercontent.com/coreify/unit/main/.github/images/reader.png" alt="Typing 5 ft 7 in gives 170.18 cm, marked on a ruler with centimeters and feet, above the code that produced it" width="800">
+
+## Tell people what to fix
+
+Give a form field its rules once. Every refusal comes with a sentence you can show under the input. This field takes 1 to 100 kg with two decimals.
+
+<img src="https://raw.githubusercontent.com/coreify/unit/main/.github/images/rules.png" alt="12.5 kg is accepted. 99 tonne, 2.125 kg and 5 ft are each refused with a sentence that says why" width="800">
+
+## Quick start
 
 ```bash
 npm install @coreify/unit
-# or
-yarn add @coreify/unit
-# or
-bun add @coreify/unit
 ```
-
----
-
-## Quick Start
 
 ```ts
 import {
-  bestUnit,
   convert,
-  convertDetailed,
+  createMeasurementSchema,
+  formatBest,
   formatMeasurement,
   normalizeMixedMeasurement,
-  parseMeasurement,
-  suggestUnit
+  parseMeasurement
 } from "@coreify/unit";
 
-convert(1, "km", "m"); // 1000
-convert(32, "f", "c"); // 0
-convert(1, "seer", "kg"); // 0.933105
-
-formatMeasurement(2.5, "kg"); // "2.5 kg"
-formatMeasurement(2.5, "kg", { locale: "bn-BD" }); // "২.৫ kg"
-formatMeasurement(2.5, "kg", {
-  locale: "bn-BD",
-  unitDisplay: "label",
-  localizeUnits: true
-}); // "২.৫ কিলোগ্রাম"
+normalizeMixedMeasurement("5 ft 7 in", "cm");
+// 170.18
 
 parseMeasurement("১২.৫০ কেজি");
 // { value: 12.5, unit: "kg", rawUnit: "কেজি", decimalPlaces: 2 }
 
-normalizeMixedMeasurement("5 ft 7 in", "in"); // 67
-bestUnit(1532, "m", { precision: 3 });
-// { value: 1.532, unit: "km", formatted: "1.532 km" }
+convert(98.6, "f", "c");
+// 37
 
-suggestUnit("kilogrm")[0]?.unit; // "kg"
-convertDetailed(1, "bigha", "sq_ft").warnings; // regional warning
-```
+formatBest(1532, "m");
+// "1.532 km"
 
----
+formatMeasurement(12.5, "kg", { locale: "bn-BD", localizeUnits: true });
+// "১২.৫ কেজি"
 
-## Core API
-
-### Convert Values
-
-```ts
-import { convert, convertMany, convertDetailed } from "@coreify/unit";
-
-convert(5280, "ft", "mi"); // 1
-convert(1, "m", "ft", { precision: 2, roundingMode: "ceil" }); // 3.29
-
-convertMany(1, "kg", ["g", "lb"], { precision: 3 });
-// { g: 1000, lb: 2.205 }
-
-convertDetailed(1, "acre", "sq_ft");
-// {
-//   value: 43560,
-//   rawValue: 43560,
-//   from: "acre",
-//   to: "sq_ft",
-//   category: "area",
-//   baseValue: 4046.8564224,
-//   status: "exact",
-//   warnings: []
-// }
-```
-
-### Parse + Normalize Input
-
-```ts
-import {
-  normalizeMixedMeasurement,
-  parseMeasurement,
-  createMeasurementSchema
-} from "@coreify/unit";
-
-parseMeasurement("5.5 liters");
-// { value: 5.5, unit: "l", rawUnit: "liters", decimalPlaces: 1 }
-
-parseMeasurement("১২.৫০ কেজি", { maxDecimalPlaces: 2 });
-// { value: 12.5, unit: "kg", rawUnit: "কেজি", decimalPlaces: 2 }
-
-normalizeMixedMeasurement("২ মি ৩০ সেমি", "cm"); // 230
-
-const schema = createMeasurementSchema({
+const weight = createMeasurementSchema({
   category: "mass",
-  allowedUnits: ["g", "kg"],
+  min: 1,
+  max: 100,
+  rangeUnit: "kg",
   maxDecimalPlaces: 2
 });
 
-schema.validate("১২.৫০ কেজি");
+weight.validate("99 tonne").issues[0]?.message;
+// "Value must be at most 100 kg. Received 99 tonne."
 ```
 
-### Format Output
+## And the rest
 
-```ts
-import { formatMeasurement } from "@coreify/unit";
+| Feature                    | Details                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Readable units**         | [`formatBest()`](https://unit.js.org/docs/conversion#pick-a-readable-unit) turns 7,200,000 ms into 2 h                                            |
+| **Rounding you control**   | [Five rounding modes](https://unit.js.org/docs/conversion#round-the-result). Nothing is rounded until you ask                                     |
+| **A record of the change** | [`convertDetailed()`](https://unit.js.org/docs/conversion#see-what-happened) keeps the original value and warns about units that differ by region |
+| **Typos**                  | [`suggestUnit("kilogrm")`](https://unit.js.org/docs/parsing#suggest-the-right-unit) finds `kg`                                                    |
+| **Bangla**                 | [Digits, unit names, or both](https://unit.js.org/docs/localization). Input in Bangla always works                                                |
+| **Many names**             | `kg`, `Kilograms` and `কেজি` are the same unit everywhere                                                                                         |
 
-formatMeasurement(12.3456, "meter", { maximumFractionDigits: 2 }); // "12.35 m"
-formatMeasurement(12, "meter", { unitDisplay: "label" }); // "12 meter"
-formatMeasurement(12, "meter", {
-  locale: "bn-BD",
-  unitDisplay: "label",
-  localizeUnits: true
-}); // "১২ মিটার"
-```
+Unit works in browsers and in Node.js 18 or higher, with `import` or `require`. It installs no other packages and makes no network requests.
 
-### Smart Helpers
+## Units
 
-```ts
-import { bestUnit, listUnitsByCategory, suggestUnit } from "@coreify/unit";
+| Category    | Ids                                                     |
+| ----------- | ------------------------------------------------------- |
+| Length      | `mm` `cm` `m` `km` `in` `ft` `yd` `mi`                  |
+| Mass        | `mg` `g` `kg` `tonne` `oz` `lb` `seer` `mon`            |
+| Area        | `sq_m` `sq_km` `sq_ft` `acre` `hectare` `katha` `bigha` |
+| Volume      | `ml` `l` `cu_m` `tsp` `tbsp` `cup` `pt` `qt` `gal`      |
+| Temperature | `c` `f` `k`                                             |
+| Data        | `b` `kb` `mb` `gb` `tb` `kib` `mib` `gib` `tib`         |
+| Time        | `ms` `s` `min` `h` `day` `week`                         |
 
-bestUnit(0.003, "kg"); // { value: 3, unit: "g", formatted: "3 g" }
-listUnitsByCategory("area");
-suggestUnit("kilogrm");
-```
+## Before you rely on it
 
----
-
-## Supported Units
-
-- **Length** - `mm`, `cm`, `m`, `km`, `in`, `ft`, `yd`, `mi`
-- **Mass** - `mg`, `g`, `kg`, `tonne`, `oz`, `lb`, `seer`, `mon`
-- **Area** - `sq_m`, `sq_km`, `sq_ft`, `acre`, `hectare`, `katha`, `bigha`
-- **Volume** - `ml`, `l`, `cu_m`, `tsp`, `tbsp`, `cup`, `pt`, `qt`, `gal`
-- **Temperature** - `c`, `f`, `k`
-- **Data** - `b`, `kb`, `mb`, `gb`, `tb`, `kib`, `mib`, `gib`, `tib`
-- **Time** - `ms`, `s`, `min`, `h`, `day`, `week`
-
----
-
-## Error Design
-
-Errors aim to be user-facing, explicit, actionable.
-
-```ts
-parseMeasurement("banana");
-// InvalidMeasurementError:
-// Could not read "banana" as measurement. Use format like "12.5 kg" or "5 ft".
-
-convert(1, "kg", "banana");
-// UnknownUnitError:
-// Unit "banana" is not recognized. Use known unit ids, symbols, or aliases like "kg", "meter", or "sq_ft".
-```
-
----
+- **`min` and `max`** look at the number as typed. Set `rangeUnit` too, or a `max` of 100 also accepts `99 tonne`.
+- **Land units** differ by region. A bigha is 14,400 square feet here, and a katha is 720.
+- **Commas** group thousands. `1,234 kg` works, and `1,5 kg` is refused.
+- **Data units** are bytes, never bits. `5 Mb` is read as 5 megabytes.
+- **Spoons, cups and gallons** are US sizes.
+- **Error messages** repeat part of what the person typed. Escape them if you build HTML by hand.
 
 ## Links
 
-- Docs: `https://unit.js.org`
-- Package: `https://www.npmjs.com/package/@coreify/unit`
-- Issues: `https://github.com/coreify/unit/issues`
-
----
-
-## License
-
-MIT © Coreify
-
-*"Measure once. Convert everywhere."*
+[Website](https://unit.js.org) · [Report a bug](https://github.com/coreify/unit/issues) · [Contribute](https://github.com/coreify/unit/blob/main/CONTRIBUTING.md) · [MIT license](https://github.com/coreify/unit/blob/main/LICENSE)

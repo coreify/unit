@@ -8,15 +8,19 @@ const unitsById = new Map<UnitId, UnitDefinition>(
     unit.id,
     Object.freeze({
       ...unit,
+      aliases: Object.freeze([...unit.aliases]),
       labelBn: BN_UNIT_NAMES[unit.id].label,
       symbolBn: BN_UNIT_NAMES[unit.id].symbol,
-      aliasesBn: BN_UNIT_NAMES[unit.id].aliases,
+      aliasesBn: Object.freeze([...BN_UNIT_NAMES[unit.id].aliases]),
       toBaseFactor: UNIT_FACTORS[unit.id as keyof typeof UNIT_FACTORS]
     })
   ])
 );
 const allUnits = Object.freeze([...unitsById.values()]);
-const unitsByCategory = new Map<MeasurementCategory, readonly UnitDefinition[]>();
+const unitsByCategory = new Map<
+  MeasurementCategory,
+  readonly UnitDefinition[]
+>();
 const categoryBuckets = new Map<MeasurementCategory, UnitDefinition[]>();
 
 const aliases = new Map<string, UnitId>();
@@ -52,11 +56,23 @@ for (const [category, bucket] of categoryBuckets) {
 }
 
 export function normalizeUnitKey(unit: string): string {
-  return unit.trim().toLowerCase().replace(/\s+/g, "-").replace(/²/g, "2");
+  return unit
+    .trim()
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/\s+/g, "-")
+    .replace(/²/g, "2")
+    .replace(/³/g, "3");
+}
+
+function findUnitId(unit: string): UnitId | undefined {
+  if (typeof unit !== "string") return undefined;
+
+  return aliases.get(unit) ?? aliases.get(normalizeUnitKey(unit));
 }
 
 export function resolveUnit(unit: string): UnitId {
-  const resolved = aliases.get(normalizeUnitKey(unit));
+  const resolved = findUnitId(unit);
 
   if (!resolved) {
     throw new UnknownUnitError(unit);
@@ -66,7 +82,7 @@ export function resolveUnit(unit: string): UnitId {
 }
 
 export function isKnownUnit(unit: string): boolean {
-  return aliases.has(normalizeUnitKey(unit));
+  return findUnitId(unit) !== undefined;
 }
 
 export function getUnit(unit: string): UnitDefinition {
