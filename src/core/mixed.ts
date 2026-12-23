@@ -1,8 +1,11 @@
 import { applyPrecision, settle, convert } from "./convert";
-import { InvalidMeasurementError } from "./errors";
-import { normalizeBanglaDigits } from "./locale";
-import { NUMBER_SOURCE, toNumber } from "./number";
-import { assertText, countDecimalPlaces } from "./parse";
+import { InvalidMeasurementError, assertText } from "./errors";
+import {
+  NUMBER_SOURCE,
+  countDecimalPlaces,
+  normalizeInput,
+  toNumber
+} from "./number";
 import { shorten } from "./text";
 import { getUnit, isKnownUnit } from "./units";
 import type {
@@ -18,14 +21,15 @@ const TERM_PATTERN = new RegExp(
 
 function invalidMixedMeasurement(input: string): InvalidMeasurementError {
   return new InvalidMeasurementError(
-    `Could not read "${shorten(input)}" as a mixed measurement. Use a format like "5 ft 7 in" or "1 kg 250 g".`
+    `Could not read "${shorten(input)}" as a mixed measurement. Use a format like "5 ft 7 in" or "1 kg 250 g".`,
+    "unreadable"
   );
 }
 
 export function parseMixedMeasurement(input: string): MixedMeasurement {
   assertText(input);
 
-  const text = normalizeBanglaDigits(input).trim();
+  const text = normalizeInput(input);
   const terms: ParsedMeasurement[] = [];
   const isNegative = text.startsWith("-");
   let category: MixedMeasurement["category"] | undefined;
@@ -90,7 +94,11 @@ export function normalizeMixedMeasurement(
   }
 
   const total = mixed.terms.reduce(
-    (sum, term) => sum + convert(term.value, term.unit, target.id),
+    (sum, term) =>
+      sum +
+      convert(term.value, term.unit, target.id, {
+        ...(options.sizes && { sizes: options.sizes })
+      }),
     0
   );
 

@@ -18,13 +18,19 @@ interface Candidate {
 }
 
 const DEFAULT_CANDIDATES: Record<MeasurementCategory, readonly UnitId[]> = {
-  length: ["mm", "cm", "m", "km"],
-  mass: ["mg", "g", "kg", "tonne"],
+  length: ["nm", "um", "mm", "cm", "m", "km"],
+  mass: ["ug", "mg", "g", "kg", "tonne"],
   area: ["sq_m", "hectare", "sq_km"],
   volume: ["ml", "l", "cu_m"],
   temperature: [],
-  data: ["b", "kb", "mb", "gb", "tb"],
-  time: ["ms", "s", "min", "h", "day", "week"]
+  data: ["b", "kb", "mb", "gb", "tb", "pb"],
+  time: ["ns", "us", "ms", "s", "min", "h", "day", "week"],
+  speed: ["kph"],
+  pressure: ["pa", "kpa", "mpa"],
+  energy: ["j", "kj", "mj"],
+  power: ["w", "kw", "mw"],
+  angle: ["deg"],
+  frequency: ["hz", "khz", "mhz", "ghz"]
 };
 
 export function bestUnit(
@@ -35,7 +41,9 @@ export function bestUnit(
   const source = getUnit(unit);
   const candidates = getCandidates(source, options.candidates).map(
     (candidate): Candidate => {
-      const converted = convert(value, source.id, candidate);
+      const converted = convert(value, source.id, candidate, {
+        ...(options.sizes && { sizes: options.sizes })
+      });
       const rounded = applyPrecision(converted, options);
 
       return {

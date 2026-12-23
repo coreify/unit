@@ -1,8 +1,8 @@
 import { normalizeBanglaDigits } from "./locale";
-import { listUnits, normalizeUnitKey } from "./units";
+import { getUnitNames, listUnits, normalizeUnitKey } from "./units";
 import type { UnitId, UnitSuggestion } from "../types";
 
-interface IndexedUnit {
+export interface IndexedUnit {
   unit: UnitId;
   labels: string[];
 }
@@ -16,9 +16,8 @@ export function suggestUnit(input: string, limit = 5): UnitSuggestion[] {
 
   const normalized = normalizeUnitKey(normalizeBanglaDigits(input));
   const candidates: UnitSuggestion[] = [];
-  suggestionIndex ??= createIndex();
 
-  for (const { unit, labels } of suggestionIndex) {
+  for (const { unit, labels } of getUnitIndex()) {
     const score = getBestScore(normalized, labels);
 
     if (score >= MIN_SCORE) {
@@ -31,22 +30,13 @@ export function suggestUnit(input: string, limit = 5): UnitSuggestion[] {
     .slice(0, Math.max(0, limit));
 }
 
-function createIndex(): IndexedUnit[] {
-  return listUnits().map((unit) => {
-    const labels = [
-      unit.id,
-      unit.symbol,
-      unit.label,
-      ...unit.aliases,
-      unit.labelBn,
-      unit.symbolBn,
-      ...(unit.aliasesBn ?? [])
-    ]
-      .filter((label): label is string => typeof label === "string")
-      .map(normalizeUnitKey);
+export function getUnitIndex(): readonly IndexedUnit[] {
+  suggestionIndex ??= listUnits().map((unit) => ({
+    unit: unit.id,
+    labels: [...new Set(getUnitNames(unit).map(normalizeUnitKey))]
+  }));
 
-    return { unit: unit.id, labels: [...new Set(labels)] };
-  });
+  return suggestionIndex;
 }
 
 function getBestScore(input: string, labels: readonly string[]): number {

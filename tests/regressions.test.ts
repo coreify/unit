@@ -288,8 +288,8 @@ describe("formatting", () => {
 
 describe("best unit", () => {
   it("never jumps to a larger unit for small values", () => {
-    expect(bestUnit(0.5, "mg").formatted).toBe("0.5 mg");
-    expect(bestUnit(0.0001, "mm")).toMatchObject({ unit: "mm" });
+    expect(bestUnit(0.5, "mg").formatted).toBe("500 µg");
+    expect(bestUnit(0.5, "nm")).toMatchObject({ unit: "nm" });
   });
 
   it("stays readable in gaps between units", () => {

@@ -19,11 +19,30 @@ export function formatMeasurement(
   unit: string,
   options: FormatMeasurementOptions = {}
 ): string {
+  const definition = getUnit(unit);
+  const number = formatNumber(value, options);
+
+  return definition.symbol === "°" && !isUnitNamed(options)
+    ? `${number}°`
+    : `${number} ${getUnitDisplay(definition, options, value)}`;
+}
+
+function isUnitNamed(options: FormatMeasurementOptions): boolean {
+  return (
+    options.unitDisplay === "label" ||
+    options.unitDisplay === "id" ||
+    (options.localizeUnits === true && isBanglaLocale(options.locale))
+  );
+}
+
+export function formatNumber(
+  value: number,
+  options: FormatMeasurementOptions
+): string {
   if (!Number.isFinite(value)) {
     throw new InvalidMeasurementError("value must be a finite number");
   }
 
-  const definition = getUnit(unit);
   const maximumFractionDigits =
     options.maximumFractionDigits ?? options.precision;
   const useNativeDigits = shouldUseNativeDigits(
@@ -37,7 +56,8 @@ export function formatMeasurement(
     }),
     ...(needsSignificantDigits(value, maximumFractionDigits, options) && {
       maximumSignificantDigits: SMALL_VALUE_DIGITS
-    })
+    }),
+    ...(options.useGrouping === false && { useGrouping: false })
   });
   const rounded =
     options.roundingMode === undefined || maximumFractionDigits === undefined
@@ -48,7 +68,7 @@ export function formatMeasurement(
         });
   const valueText = formatter.format(rounded);
 
-  return `${useNativeDigits ? toBanglaDigits(valueText) : valueText} ${getUnitDisplay(definition, options)}`;
+  return useNativeDigits ? toBanglaDigits(valueText) : valueText;
 }
 
 function getNumberLocale(
@@ -80,7 +100,8 @@ function getFormatter(
     locale,
     options.maximumFractionDigits,
     options.minimumFractionDigits,
-    options.maximumSignificantDigits
+    options.maximumSignificantDigits,
+    options.useGrouping
   ].join("|");
   const cached = formatterCache.get(key);
 
@@ -112,15 +133,17 @@ function createFormatter(
   }
 }
 
-function getUnitDisplay(
+export function getUnitDisplay(
   unit: UnitDefinition,
-  options: FormatMeasurementOptions
+  options: FormatMeasurementOptions,
+  value: number
 ): string {
   const useBangla =
     options.localizeUnits === true && isBanglaLocale(options.locale);
 
   if (options.unitDisplay === "label") {
-    return useBangla ? (unit.labelBn ?? unit.label) : unit.label;
+    if (useBangla) return unit.labelBn ?? unit.label;
+    return Math.abs(value) === 1 ? unit.label : unit.plural;
   }
   if (options.unitDisplay === "id") return unit.id;
   return useBangla ? (unit.symbolBn ?? unit.symbol) : unit.symbol;

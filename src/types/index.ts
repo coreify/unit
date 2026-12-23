@@ -5,7 +5,13 @@ export type MeasurementCategory =
   | "volume"
   | "temperature"
   | "data"
-  | "time";
+  | "time"
+  | "speed"
+  | "pressure"
+  | "energy"
+  | "power"
+  | "angle"
+  | "frequency";
 
 export type UnitLocale = "en" | "bn" | "en-US" | "bn-BD";
 
@@ -63,12 +69,85 @@ export type UnitId =
   | "min"
   | "h"
   | "day"
-  | "week";
+  | "week"
+  | "nm"
+  | "um"
+  | "dm"
+  | "nmi"
+  | "hath"
+  | "ug"
+  | "carat"
+  | "tola"
+  | "chatak"
+  | "quintal"
+  | "stone"
+  | "short_ton"
+  | "long_ton"
+  | "sq_mm"
+  | "sq_cm"
+  | "sq_in"
+  | "sq_yd"
+  | "sq_mi"
+  | "decimal"
+  | "cl"
+  | "dl"
+  | "cu_cm"
+  | "cu_in"
+  | "cu_ft"
+  | "fl_oz"
+  | "barrel"
+  | "bit"
+  | "kbit"
+  | "mbit"
+  | "gbit"
+  | "pb"
+  | "pib"
+  | "ns"
+  | "us"
+  | "month"
+  | "year"
+  | "mps"
+  | "kph"
+  | "mph"
+  | "ft_s"
+  | "knot"
+  | "pa"
+  | "hpa"
+  | "kpa"
+  | "mpa"
+  | "mbar"
+  | "bar"
+  | "atm"
+  | "psi"
+  | "mmhg"
+  | "j"
+  | "kj"
+  | "mj"
+  | "cal"
+  | "kcal"
+  | "wh"
+  | "kwh"
+  | "btu"
+  | "w"
+  | "kw"
+  | "mw"
+  | "hp"
+  | "deg"
+  | "rad"
+  | "turn"
+  | "arcmin"
+  | "arcsec"
+  | "hz"
+  | "khz"
+  | "mhz"
+  | "ghz"
+  | "rpm";
 
 export interface UnitDefinition {
   id: UnitId;
   category: MeasurementCategory;
   label: string;
+  plural: string;
   symbol: string;
   aliases: readonly string[];
   labelBn?: string;
@@ -79,7 +158,22 @@ export interface UnitDefinition {
   toBase?: (value: number) => number;
 }
 
+export interface Measurement {
+  value: number;
+  unit: UnitId;
+}
+
+export interface MeasurementLike {
+  value: number;
+  unit: string;
+}
+
+export type MeasurementInput = string | MeasurementLike;
+
+export type UnitSizes = Partial<Record<UnitId, MeasurementLike>>;
+
 export interface ConvertOptions {
+  sizes?: UnitSizes;
   precision?: number;
   roundingMode?: RoundingMode;
 }
@@ -117,16 +211,57 @@ export interface FormatMeasurementOptions extends ConvertOptions {
   localizeUnits?: boolean;
   maximumFractionDigits?: number;
   minimumFractionDigits?: number;
+  useGrouping?: boolean;
 }
 
-export interface ParseMeasurementOptions {
+export type MessageLanguage = "en" | "bn";
+
+export type MeasurementIssueCode =
+  | "required"
+  | "not_text"
+  | "unreadable"
+  | "missing_unit"
+  | "unknown_unit"
+  | "wrong_category"
+  | "unit_not_allowed"
+  | "not_finite"
+  | "too_many_decimals"
+  | "too_small"
+  | "too_large"
+  | "not_multiple"
+  | "not_integer"
+  | "check_failed";
+
+export type MeasurementIssueParams = Readonly<
+  Record<string, string | number | boolean>
+>;
+
+export type MeasurementMessage =
+  | string
+  | ((params: MeasurementIssueParams) => string);
+
+export type MeasurementMessages = Partial<
+  Record<MeasurementIssueCode, MeasurementMessage>
+>;
+
+export interface ParseMeasurementOptions extends ConvertOptions {
   maxDecimalPlaces?: number;
   allowBanglaDigits?: boolean;
   category?: MeasurementCategory;
   min?: number;
   max?: number;
+  exclusiveMin?: number;
+  exclusiveMax?: number;
+  step?: number;
+  integer?: boolean;
   rangeUnit?: string;
   allowedUnits?: readonly string[];
+  defaultUnit?: string;
+  allowMixed?: boolean;
+  convertTo?: string;
+  check?: (measurement: ParsedMeasurement) => boolean | string;
+  language?: MessageLanguage;
+  messages?: MeasurementMessages;
 }
 
 export interface ParsedMeasurement {
@@ -155,9 +290,11 @@ export interface BestUnitResult {
 }
 
 export interface MeasurementIssue {
-  code: string;
+  code: MeasurementIssueCode;
   message: string;
+  params: MeasurementIssueParams;
   path?: string;
+  suggestion?: UnitId;
 }
 
 export interface MeasurementValidationResult {
@@ -170,9 +307,93 @@ export interface MeasurementSchemaOptions extends ParseMeasurementOptions {
   required?: boolean;
 }
 
-export interface MeasurementSchema {
+export interface StandardSchema<Input, Output> {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) =>
+      | { readonly value: Output; readonly issues?: undefined }
+      | {
+          readonly issues: readonly {
+            readonly message: string;
+            readonly path?: readonly PropertyKey[];
+          }[];
+        };
+    readonly types?: { readonly input: Input; readonly output: Output };
+  };
+}
+
+export interface MeasurementSchema extends StandardSchema<
+  string,
+  ParsedMeasurement | undefined
+> {
   parse(input: string): ParsedMeasurement;
-  validate(input: string): MeasurementValidationResult;
+  validate(input: unknown): MeasurementValidationResult;
+}
+
+export type MeasurementFormFields = Record<
+  string,
+  MeasurementSchema | MeasurementSchemaOptions
+>;
+
+export type MeasurementFormData<Fields extends MeasurementFormFields> = {
+  [Name in keyof Fields]: Fields[Name] extends
+    | { required: false }
+    | MeasurementSchema
+    ? ParsedMeasurement | undefined
+    : ParsedMeasurement;
+};
+
+export type MeasurementFormInput<Fields extends MeasurementFormFields> = {
+  [Name in keyof Fields]: string;
+};
+
+export interface MeasurementFormIssue {
+  path: string;
+  message: string;
+}
+
+export interface MeasurementFormOptions<Fields extends MeasurementFormFields> {
+  check?: (
+    data: MeasurementFormData<Fields>
+  ) => MeasurementFormIssue | readonly MeasurementFormIssue[] | undefined;
+}
+
+export type MeasurementFormResult<Fields extends MeasurementFormFields> =
+  | { success: true; data: MeasurementFormData<Fields>; issues: [] }
+  | { success: false; data?: undefined; issues: MeasurementIssue[] };
+
+export interface MeasurementForm<
+  Fields extends MeasurementFormFields
+> extends StandardSchema<
+  MeasurementFormInput<Fields>,
+  MeasurementFormData<Fields>
+> {
+  validate(values: unknown): MeasurementFormResult<Fields>;
+}
+
+export interface ArithmeticOptions extends ConvertOptions {
+  to?: string;
+}
+
+export interface MeasurementRange {
+  min: number;
+  max: number;
+  unit: UnitId;
+  category: MeasurementCategory;
+  raw: string;
+}
+
+export interface FoundMeasurement extends Measurement {
+  category: MeasurementCategory;
+  raw: string;
+  start: number;
+  end: number;
+}
+
+export interface SearchUnitsOptions {
+  category?: MeasurementCategory;
+  limit?: number;
 }
 
 export interface UnitSuggestion {

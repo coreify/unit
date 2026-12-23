@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import * as source from "../src";
@@ -12,6 +13,17 @@ describe("built package", () => {
 
     expect(Object.keys(esm).sort()).toEqual(names);
     expect(Object.keys(cjs).sort()).toEqual(names);
+  });
+
+  it("loads in Safari 14, which has no regex lookbehind or Array.at", () => {
+    for (const file of ["index.js", "index.cjs"]) {
+      const code = readFileSync(
+        new URL(`../dist/${file}`, import.meta.url),
+        "utf8"
+      );
+      expect(code).not.toMatch(/\(\?<[!=]/);
+      expect(code).not.toMatch(/\.at\(|hasOwn\(|structuredClone/);
+    }
   });
 
   it("keeps error classes usable after minification", () => {

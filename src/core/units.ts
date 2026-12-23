@@ -3,11 +3,36 @@ import { UnknownUnitError } from "./errors";
 import { BN_UNIT_NAMES } from "./locale";
 import type { MeasurementCategory, UnitDefinition, UnitId } from "../types";
 
+const PLURALS: Partial<Record<UnitId, string>> = {
+  in: "inches",
+  ft: "feet",
+  sq_in: "square inches",
+  sq_ft: "square feet",
+  cu_in: "cubic inches",
+  cu_ft: "cubic feet",
+  stone: "stone",
+  c: "celsius",
+  f: "fahrenheit",
+  mps: "meters per second",
+  kph: "kilometers per hour",
+  mph: "miles per hour",
+  ft_s: "feet per second",
+  psi: "pounds per square inch",
+  mmhg: "millimeters of mercury",
+  hp: "horsepower",
+  hz: "hertz",
+  khz: "kilohertz",
+  mhz: "megahertz",
+  ghz: "gigahertz",
+  rpm: "revolutions per minute"
+};
+
 const unitsById = new Map<UnitId, UnitDefinition>(
   UNITS.map((unit) => [
     unit.id,
     Object.freeze({
       ...unit,
+      plural: PLURALS[unit.id] ?? `${unit.label}s`,
       aliases: Object.freeze([...unit.aliases]),
       labelBn: BN_UNIT_NAMES[unit.id].label,
       symbolBn: BN_UNIT_NAMES[unit.id].symbol,
@@ -17,42 +42,29 @@ const unitsById = new Map<UnitId, UnitDefinition>(
   ])
 );
 const allUnits = Object.freeze([...unitsById.values()]);
-const unitsByCategory = new Map<
-  MeasurementCategory,
-  readonly UnitDefinition[]
->();
-const categoryBuckets = new Map<MeasurementCategory, UnitDefinition[]>();
-
+const unitsByCategory = new Map<MeasurementCategory, UnitDefinition[]>();
 const aliases = new Map<string, UnitId>();
 
-for (const unit of UNITS) {
-  const definition = unitsById.get(unit.id);
+for (const unit of allUnits) {
+  const bucket = unitsByCategory.get(unit.category) ?? [];
+  unitsByCategory.set(unit.category, [...bucket, unit]);
 
-  if (definition) {
-    const bucket = categoryBuckets.get(unit.category);
-
-    if (bucket) {
-      bucket.push(definition);
-    } else {
-      categoryBuckets.set(unit.category, [definition]);
-    }
-  }
-
-  aliases.set(normalizeUnitKey(unit.id), unit.id);
-  aliases.set(normalizeUnitKey(unit.symbol), unit.id);
-  aliases.set(normalizeUnitKey(unit.label), unit.id);
-  aliases.set(normalizeUnitKey(BN_UNIT_NAMES[unit.id].label), unit.id);
-  aliases.set(normalizeUnitKey(BN_UNIT_NAMES[unit.id].symbol), unit.id);
-  for (const alias of unit.aliases) {
-    aliases.set(normalizeUnitKey(alias), unit.id);
-  }
-  for (const alias of BN_UNIT_NAMES[unit.id].aliases) {
-    aliases.set(normalizeUnitKey(alias), unit.id);
+  for (const name of getUnitNames(unit)) {
+    aliases.set(normalizeUnitKey(name), unit.id);
   }
 }
 
-for (const [category, bucket] of categoryBuckets) {
-  unitsByCategory.set(category, Object.freeze([...bucket]));
+export function getUnitNames(unit: UnitDefinition): string[] {
+  return [
+    unit.id,
+    unit.symbol,
+    unit.label,
+    unit.plural,
+    ...unit.aliases,
+    unit.labelBn,
+    unit.symbolBn,
+    ...(unit.aliasesBn ?? [])
+  ].filter((name): name is string => typeof name === "string");
 }
 
 export function normalizeUnitKey(unit: string): string {
@@ -94,6 +106,10 @@ export function getUnit(unit: string): UnitDefinition {
   }
 
   return definition;
+}
+
+export function listCategories(): MeasurementCategory[] {
+  return [...unitsByCategory.keys()];
 }
 
 export function listUnits(): UnitDefinition[] {
