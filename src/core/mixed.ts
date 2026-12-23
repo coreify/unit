@@ -1,92 +1,82 @@
-import { applyPrecision, convert } from "./convert";
-import { InvalidMeasurementError } from "./errors";
-import { normalizeBanglaDigits } from "./locale";
-import { countDecimalPlaces } from "./parse";
-import { getUnit } from "./units";
+import { applyPrecision, settle, convert } from "./convert";
+import { InvalidMeasurementError, assertText } from "./errors";
+import {
+  NUMBER_SOURCE,
+  countDecimalPlaces,
+  normalizeInput,
+  toNumber
+} from "./number";
+import { shorten } from "./text";
+import { getUnit, isKnownUnit } from "./units";
 import type {
   ConvertOptions,
   MixedMeasurement,
   ParsedMeasurement
 } from "../types";
 
-const MIXED_TERM_PATTERN =
-  /([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*([^\d\s+-][^\d+-]*?)(?=\s*[+-]?(?:\d|$))/gi;
+const TERM_PATTERN = new RegExp(
+  `(${NUMBER_SOURCE})\\s*([^\\d\\s+,-]+(?:\\s+[^\\d\\s+,-]+)*)\\s*(?:,\\s*(?=[+-]?[\\d.]))?`,
+  "giy"
+);
 
 function invalidMixedMeasurement(input: string): InvalidMeasurementError {
   return new InvalidMeasurementError(
-    `Could not read "${input}" as mixed measurement. Use format like "5 ft 7 in" or "1 kg 250 g".`
+    `Could not read "${shorten(input)}" as a mixed measurement. Use a format like "5 ft 7 in" or "1 kg 250 g".`,
+    "unreadable"
   );
 }
 
 export function parseMixedMeasurement(input: string): MixedMeasurement {
-  const normalizedInput = normalizeBanglaDigits(input);
+  assertText(input);
+
+  const text = normalizeInput(input);
   const terms: ParsedMeasurement[] = [];
-  let match: RegExpExecArray | null;
-  let cursor = 0;
+  const isNegative = text.startsWith("-");
   let category: MixedMeasurement["category"] | undefined;
+  let cursor = 0;
 
-  while ((match = MIXED_TERM_PATTERN.exec(normalizedInput))) {
-    if (normalizedInput.slice(cursor, match.index).trim() !== "") {
-      throw invalidMixedMeasurement(input);
-    }
+  for (const match of text.matchAll(TERM_PATTERN)) {
+    const [term, valueText = "", rawUnit = ""] = match;
+    const value = toNumber(valueText);
+    cursor = match.index + term.length;
 
-    const valueText = match[1];
-    const rawUnit = match[2]?.trim();
-
-    if (!valueText || !rawUnit) continue;
-
-    const value = Number(valueText);
     if (!Number.isFinite(value)) {
       throw new InvalidMeasurementError(
-        `Value "${valueText}" is not valid number in "${input}".`
+        `Value "${shorten(valueText)}" is not a valid number in "${shorten(input)}".`
       );
     }
 
-    let definition: ReturnType<typeof getUnit>;
+    if (!isKnownUnit(rawUnit)) throw invalidMixedMeasurement(input);
 
-    try {
-      definition = getUnit(rawUnit);
-    } catch {
-      throw invalidMixedMeasurement(input);
-    }
+    const definition = getUnit(rawUnit);
 
     if (definition.category === "temperature") {
       throw new InvalidMeasurementError(
-        'Mixed measurements do not support temperature units. Use single temperature value like "32 F".'
+        'Mixed measurements do not support temperature units. Use a single temperature like "32 F".'
       );
     }
 
-    if (category && definition.category !== category) {
+    category ??= definition.category;
+
+    if (definition.category !== category) {
       throw new InvalidMeasurementError(
-        `Mixed measurement "${input}" uses different unit categories. Keep all parts in same category.`
+        `Mixed measurement "${shorten(input)}" uses different unit categories. Keep all parts in the same category.`
       );
     }
-
-    category = category ?? definition.category;
 
     terms.push({
-      value,
+      value: isNegative && !/^[+-]/.test(valueText) ? -value : value,
       unit: definition.id,
       rawUnit,
       decimalPlaces: countDecimalPlaces(valueText)
     });
-
-    cursor = MIXED_TERM_PATTERN.lastIndex;
   }
 
-  if (terms.length === 0) {
+  if (!category || cursor !== text.length) {
     throw invalidMixedMeasurement(input);
   }
 
-  if (normalizedInput.slice(cursor).trim() !== "") {
-    throw invalidMixedMeasurement(input);
-  }
-
-  return {
-    terms,
-    category: category!,
-    raw: input
-  };
+  return { terms, category, raw: input };
 }
 
 export function normalizeMixedMeasurement(
@@ -99,15 +89,18 @@ export function normalizeMixedMeasurement(
 
   if (target.category !== mixed.category) {
     throw new InvalidMeasurementError(
-      `Target unit "${to}" must be ${mixed.category} unit to match "${input}".`
+      `Target unit "${shorten(to)}" must measure ${mixed.category} to match "${shorten(input)}".`
     );
   }
 
-  let total = 0;
+  const total = mixed.terms.reduce(
+    (sum, term) =>
+      sum +
+      convert(term.value, term.unit, target.id, {
+        ...(options.sizes && { sizes: options.sizes })
+      }),
+    0
+  );
 
-  for (const term of mixed.terms) {
-    total += convert(term.value, term.unit, target.id);
-  }
-
-  return applyPrecision(total, options);
+  return applyPrecision(settle(total), options);
 }

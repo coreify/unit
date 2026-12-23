@@ -44,7 +44,7 @@ describe("mixed measurements", () => {
 
   it("rejects mixed measurements with leftover garbage", () => {
     expect(() => parseMixedMeasurement("5 ft nope 7 in")).toThrow(
-      'Could not read "5 ft nope 7 in" as mixed measurement'
+      'Could not read "5 ft nope 7 in" as a mixed measurement'
     );
   });
 });
@@ -90,12 +90,12 @@ describe("detailed conversion", () => {
     expect(convertDetailed(1, "bigha", "sq_ft").warnings).toContainEqual({
       code: "regional-unit",
       message:
-        "bigha can vary by region. Verify local definition before storing or comparing values."
+        "bigha can vary by region. Check the local definition before you store or compare values."
     });
     expect(convertDetailed(1, "kg", "seer").warnings).toContainEqual({
       code: "regional-unit",
       message:
-        "seer can vary by region. Verify local definition before storing or comparing values."
+        "seer can vary by region. Check the local definition before you store or compare values."
     });
   });
 });

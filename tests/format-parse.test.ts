@@ -23,7 +23,7 @@ describe("unit metadata", () => {
     expect(listUnitsByCategory("length").map((unit) => unit.id)).toContain(
       "km"
     );
-    expect(getUnit("kilogram").category).toBe("mass");
+    expect(getUnit("kilograms").category).toBe("mass");
   });
 
   it("does not expose mutable cached metadata collections", () => {
@@ -84,7 +84,7 @@ describe("formatMeasurement", () => {
 
   it("formats with labels or ids", () => {
     expect(formatMeasurement(12, "meter", { unitDisplay: "label" })).toBe(
-      "12 meter"
+      "12 meters"
     );
     expect(formatMeasurement(12, "meter", { unitDisplay: "id" })).toBe("12 m");
   });
@@ -96,7 +96,7 @@ describe("formatMeasurement", () => {
         unitDisplay: "label",
         maximumFractionDigits: 1
       })
-    ).toBe("১২.৫ kilogram");
+    ).toBe("১২.৫ kilograms");
   });
 
   it("formats Bangla names and digits when unit localization is enabled", () => {
